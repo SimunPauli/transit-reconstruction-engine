@@ -31,7 +31,8 @@ def tu_choice_sets(config, tu_tur, tu_deltur, chosen, choice_set_file, access_eg
 	"""
 	Choice sets for every trip in tu_tur, written to choice_set_file; prints and returns their
 	choice_set_summary per groups (None if there are none). chosen(tu_tur_row) returns the trip's
-	chosen_legs. access_egress_mode, if given, replaces the access/egress mode derived from the TU
+	chosen_legs; queries search around its start (a reconstructed trip's can differ from the TU
+	departure). access_egress_mode, if given, replaces the access/egress mode derived from the TU
 	legs. trip_columns (DataFrame indexed by TurId), if given, is written after TurId.
 	"""
 	start = time.perf_counter()
@@ -46,7 +47,9 @@ def tu_choice_sets(config, tu_tur, tu_deltur, chosen, choice_set_file, access_eg
 			continue
 		if access_egress_mode:
 			trip.update(access_mode=access_egress_mode, egress_mode=access_egress_mode)
-		trips.append(dict(trip, trip_id=tu_tur_row["TurId"], chosen_legs=chosen(tu_tur_row)))
+		chosen_legs = chosen(tu_tur_row)
+		trips.append(dict(trip, trip_id=tu_tur_row["TurId"], chosen_legs=chosen_legs,
+			depart_dt=pd.Timestamp(chosen_legs["start_trip"].iloc[0])))
 	choice_sets = generate_choice_sets(trips, config, max_workers)
 	# Before waiting on the share, so an outage isn't counted
 	run_time = elapsed(start)
@@ -79,15 +82,14 @@ def public_trans_choice_set(config, tu_session, tu_tur, tu_deltur, chosen_trips_
 	---- Public transport choice-set for public transport trips ----
 
 	Reconstructed trips are the "chosen trips". Alternatives are OTP itineraries for the same
-	origin, destination, departure (within window) and access/egress mode on any route, collapsed
-	per	choice_set.alternative_key (what makes two itineraries the same alternative).
+	origin, destination and access/egress mode on any route, departing within the window around the
+	reconstructed start, collapsed per choice_set.alternative_key (what makes two itineraries the same alternative).
 	"""
 	chosen_trips = read_chosen_trips(chosen_trips_path, config["reconstruct"]["paths"]["trip_matching_summaries_file"])
 	turid = only_walk_and(tu_deltur, chosen_trips["TurId"], TRANSIT_STAGE_MODES)  #TODO: include trips with other street modes then WALK??
 	tu_session, tu_tur, tu_deltur = load_TU_data.select_trips(tu_session, tu_tur, tu_deltur, turid)
 
 	def chosen(tu_tur_row):
-		# TODO: gap from the reconstructed start (trip_choice_set's chosen start) or the TU respondent's answered depart (tu_tur_row["depart_dt"], as for car)?
 		return chosen_trips[chosen_trips["TurId"] == tu_tur_row["TurId"]]
 
 	outcome = chosen_trips.groupby("TurId")["outcome"].first()
