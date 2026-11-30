@@ -153,6 +153,7 @@ Create it based on the template below:
   "choice_set": {
     "reconstruct_run_dir": null,
     "search_window": "PT60M",
+    "debug_profile": "LIST_ALL",
     "alternative_key": "routes_stops",
     "exclude_stops": {
       "steps": [
