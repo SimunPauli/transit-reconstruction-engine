@@ -95,7 +95,6 @@ Create it based on the template below:
   },
   "request": {
     "otp_url": "http://localhost:8080/otp/gtfs/v1",
-    "max_itinerary_candidates": 30,
     "request_timeout": 60
   },
   "tu_prep": {
@@ -208,7 +207,6 @@ Top-level sections are shared by both entry points; `reconstruct` is read only b
 | `paths.output_dir` | Base directory for output files; each run writes into its own run folder (see "Output" below) |
 | `run.max_workers` | Number of trips matched concurrently (concurrent OTP requests) |
 | `request.otp_url` | GraphQL endpoint of the running OTP instance |
-| `request.max_itinerary_candidates` | Maximum number of OTP itineraries to fetch per trip |
 | `request.request_timeout` | HTTP timeout in seconds for OTP requests |
 | `tu_prep.walk_car_absorb_max_km` | A WALK leg shorter than this (km), adjacent to a CAR-family leg (e.g. walking to/from a parked car), is merged into that CAR leg before matching, so the CAR leg is correctly detected as the trip's access/egress mode instead of being hidden behind the short walk |
 | `tu_prep.walk_bike_time_ratio` | Factor applied to OTP walk time to approximate bicycle travel time, for TU bike legs queried as WALK (reconstruction) |
@@ -444,7 +442,7 @@ the station mapping is not at fault. Such itineraries are still rejected; the lo
    bounding-box queries to OTP, filtered by name similarity and proximity.
 3. **For each TU trip:**
    - OTP is queried via the `planConnection` GraphQL API for candidate itineraries
-     within the search window, using bidirectional pagination.
+     within the search window, in one request.
    - Candidates are filtered to ensure all required transit modes and route names
      from TU are present, in the correct order.
    - Each OTP leg is aligned to the corresponding TU leg.
@@ -549,12 +547,11 @@ mode-segregated routing.
 
 ### 3. Fetching candidates from OTP
 
-OTP is queried via the `planConnection` GraphQL API with the constraints above,
-starting from the TU departure time. Because OTP returns a paginated result, the
-tool fetches itineraries both forward and backward in time until it has up to
-`max_itinerary_candidates` itineraries within the `search_window`, or the `search_window`
-boundary is reached. Duplicate itineraries from pagination overlap are removed, as are
-itineraries starting outside `search_window`, which OTP's page widening can reach.
+OTP is queried via the `planConnection` GraphQL API with the constraints above, in one
+search over ± `search_window` around the TU departure time. It returns every itinerary
+in that window, uncapped: OTP crops a capped response without reporting it, which would
+silently drop the window's ends on frequent routes. Itineraries starting outside the
+window, which the `LIST_ALL` debug profile also returns, are dropped.
 
 If the initial query returns no valid candidates after filtering, the tool retries with two
 independent, configurable mechanisms (`reconstruct.reluctance_retries` in `config.json`), each of which

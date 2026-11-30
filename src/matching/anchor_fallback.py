@@ -307,7 +307,7 @@ def try_split_station_anchored_fallback(
 			if deadline and time.monotonic() > deadline:
 				_log(f"segment {idx} (transit)", "ABORTED", REASON_ANCHOR_TIMEOUT)
 				return pd.DataFrame(), f"anchored_{REASON_ANCHOR_TIMEOUT}"
-			#load_all_candidates paginates backward as well as forward, so it returns
+			#load_all_candidates searches ± search_window, so it returns
 			#itineraries departing up to search_window *before* the requested time. Before this
 			#chain's first transit segment that's fine (a leading direct segment is re-timed
 			#against it in stitch_segment_chains, exactly like the single-anchor fallback does),

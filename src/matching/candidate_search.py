@@ -23,7 +23,6 @@ class SearchSettings:
 	"""Per-run OTP search settings (from config.json), shared by every query of every trip."""
 	otp_url: str
 	search_window: str
-	max_itinerary_candidates: int
 	request_timeout: int = 60
 	print_query: bool = False
 	walk_reluctance: float = 2
@@ -392,7 +391,6 @@ def _load_add_and_filter_candidates(
 		car_reluctance=settings.car_reluctance,
 		transit_reluctances=transit_reluctances,
 		search_window=settings.search_window,
-		max_itinerary_candidates=settings.max_itinerary_candidates,
 		otp_url=settings.otp_url,
 		print_query=settings.print_query,
 		request_timeout=settings.request_timeout,

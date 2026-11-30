@@ -40,7 +40,6 @@ def _run(config, tee):
 	settings = SearchSettings(
 		otp_url=config_request["otp_url"],
 		search_window=reconstruct["search_window"],
-		max_itinerary_candidates=config_request["max_itinerary_candidates"],
 		request_timeout=config_request["request_timeout"],
 		transit_retry_enabled=transit_retry_cfg.get("enabled", True),
 		transit_reluctance_sequence=tuple(transit_retry_cfg.get("sequence", [0.5, 0.25, 0.1])),

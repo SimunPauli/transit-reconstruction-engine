@@ -81,7 +81,7 @@ def run_case(tu_routes, network):
 			otp_mode_routes_cache={}, otp_route_name_index=ROUTE_INDEX,
 			tu_gtfs_station_df=pd.DataFrame(columns=["otp_mode", "tu_station_name", "gtfs_station_id", "gtfs_station_name"]),
 			anchor_station_lookup={},
-			settings=SearchSettings(otp_url="", search_window="PT30M", max_itinerary_candidates=10),
+			settings=SearchSettings(otp_url="", search_window="PT30M"),
 			print_deviation_details=False,
 			return_trip_summary=True,
 		)
