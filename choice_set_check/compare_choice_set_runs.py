@@ -6,6 +6,7 @@ and the choice-set and summary csv files (run_time ignored), trip by trip where 
 Run from any directory:  .venv/bin/python choice_set_check/compare_choice_set_runs.py <run dir a> <run dir b>
 """
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pandas as pd
@@ -67,13 +68,20 @@ def compare_choice_sets(a, b):
 			same = False
 			print(f"  {len(only)} trips only in {side}, e.g. {sorted(only)[:MAX_LISTED]}")
 	common = sorted(trips_a.keys() & trips_b.keys())
-	differing = [tur_id for tur_id in common if not equal(
-		trips_a[tur_id][columns].reset_index(drop=True), trips_b[tur_id][columns].reset_index(drop=True))]
+	differing, column_counts = [], Counter()
+	for tur_id in common:
+		trip_a, trip_b = (trips[tur_id][columns].reset_index(drop=True) for trips in (trips_a, trips_b))
+		if equal(trip_a, trip_b):
+			continue
+		differing.append(tur_id)
+		if len(trip_a) == len(trip_b):  # row by row only comparable with equal leg counts
+			column_counts.update(column for column in columns if not equal(trip_a[[column]], trip_b[[column]]))
 	if differing:
 		rows = per_trip(a).loc[differing].join(per_trip(b).loc[differing], suffixes=("_a", "_b"))
-		print(f"  {len(differing)} of {len(common)} common trips differ, "
-			f"{(rows['alternatives_a'] != rows['alternatives_b']).sum()} of them in number of alternatives:")
-		print(rows.head(MAX_LISTED).to_string())
+		changed = rows["alternatives_a"] != rows["alternatives_b"]
+		print(f"  {len(differing)} of {len(common)} common trips differ, {changed.sum()} of them in number of alternatives")
+		print(f"  differing columns (trips with equal leg counts): {dict(column_counts.most_common())}")
+		print(pd.concat([rows[changed], rows[~changed]]).head(MAX_LISTED).to_string())
 	return same and not differing
 
 
