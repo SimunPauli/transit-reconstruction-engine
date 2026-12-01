@@ -154,6 +154,7 @@ Create it based on the template below:
     "search_window": "PT60M",
     "debug_profile": "LIST_ALL",
     "alternative_key": "routes_stops",
+    "max_duration": {"factor": 2, "minutes": 30},
     "exclude_stops": {
       "steps": [
         {"rounds": 5, "stops_per_round": 1},
@@ -431,6 +432,7 @@ the station mapping is not at fault. Such itineraries are still rejected; the lo
 | `anchored_no_connecting_segment` | Station-anchored fallback: every itinerary for a transit segment departed before the previous segment arrived |
 | `anchored_anchor_timeout` | Station-anchored fallback: stopped after `reconstruct.matching.anchor_timeout_min` |
 | `duration_outside_search_window` | Candidates passed all filters, but every one's total duration differs from the TU trip's by more than `reconstruct.search_window` |
+| `walks_past_direct` | Candidates passed all other filters, but every one walks at least as far as the direct walk (see [Candidate filtering](#5-candidate-filtering)) |
 | `no_best_match` | Candidates passed all filters, but RMSE ranking found no best trip |
 | *(exception class name, e.g. `TimeoutError`)* | An unexpected error was raised while processing the trip; see `log_file` for the message |
 
@@ -639,6 +641,9 @@ After alignment, candidates are filtered to remove any itinerary where:
   subsequence match on matched `Delturnr` values).
 - Its total duration differs from the TU trip's (arrival − departure) by more than
   `search_window`, e.g. through a long wait forced by via stops.
+- Its WALK legs add up to at least OTP's direct walk from origin to destination, minus
+  pt-network-simulation's `DIRECT_WALK_MARGIN_KM` (10 m): the same filter as the choice-set
+  search, so the choice set can contain every reconstructed itinerary.
 
 If a trip with a bus/S-train leg ends up with no candidates for a route-related reason, the
 whole search is retried with the bus route name widened step by step (missing letter, then one
