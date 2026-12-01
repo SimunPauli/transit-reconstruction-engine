@@ -72,6 +72,8 @@ Rerun `run.py` whenever a new TU data version is used.
 
 The project is configured via a `config.json` file in the project root.
 `config.json` is excluded from version control.
+It is read as JSON5, so `//` and `/* */` comments and trailing commas are allowed, e.g. to comment out
+a `choice_set.fixed_costs` entry. An empty choice-set setting (`[]` or `{}`) disables it.
 
 Create it based on the template below:
 ```

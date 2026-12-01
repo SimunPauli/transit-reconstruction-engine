@@ -1,4 +1,4 @@
-import json
+import json5
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -7,9 +7,9 @@ RUN_ID_FORMAT = "%Y%m%d_%H%M%S"
 
 
 def load_config(config_path="config.json"):
-	"""Reads config.json, in the current layout. No side effects, so importing modules that read it creates nothing."""
+	"""Reads config.json (JSON5: // comments allowed), in the current layout. No side effects, so importing modules that read it creates nothing."""
 	with open(config_path, "r", encoding="utf-8") as file:
-		return _upgrade_layout(json.load(file))
+		return _upgrade_layout(json5.load(file))
 
 
 def _upgrade_layout(config):

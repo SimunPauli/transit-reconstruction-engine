@@ -42,15 +42,16 @@ LIGHT_BLUE, BLUE = "#9ec5f4", "#2a78d6"
 
 def round_families(settings):
 	"""Per search_round, (family, search_variation prefix), in trip_candidates' round order."""
+	# An empty setting ([] or {}) is disabled, as in trip_candidates
 	setting_families = {"exclude_stops": [], "exclude_routes": [], "exclude_targeted": []}
-	for step in settings["exclude_stops"]["steps"]:
+	for step in (settings["exclude_stops"] or {"steps": []})["steps"]:
 		setting_families["exclude_stops"] += [(f"exclude {step['stops_per_round']} stop(s)", "stops:")] * step["rounds"]
-	for step in settings["exclude_routes"]["steps"]:
+	for step in (settings["exclude_routes"] or {"steps": []})["steps"]:
 		setting_families["exclude_routes"] += [(f"exclude {step['routes_per_round']} route(s)", "routes:")] * step["rounds"]
 	setting_families["fixed_costs"] = [(f"fixed costs {i}", "fixed costs:") for i, _ in enumerate(settings["fixed_costs"], start=1)]
-	setting_families["random_costs"] = [("random costs", "costs:")] * settings["random_costs"]["rounds"]
+	setting_families["random_costs"] = [("random costs", "costs:")] * (settings["random_costs"] or {"rounds": 0})["rounds"]
 	setting_families["only_modes"] = [(f"only {'+'.join(modes)}", "only modes:") for modes in settings["only_modes"]]
-	for chain, rounds in settings["exclude_targeted"].items():
+	for chain, rounds in (settings["exclude_targeted"] or {}).items():
 		setting_families["exclude_targeted"] += [(f"targeted {chain}", f"targeted {chain}:")] * rounds
 	return [("base query", "base query")] + [family for setting in round_order(settings) for family in setting_families[setting]]
 
