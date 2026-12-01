@@ -27,6 +27,7 @@ os.chdir(PROJECT_DIR)  # src.constant reads config.json from the working directo
 from src.config_loader import load_config
 from pt_network_simulation.otp.client import STREET_MODES
 from pt_network_simulation.otp.parser import decode_polyline
+from pt_network_simulation.choice_set.generate_alternatives import DIRECT_WALK_MARGIN_KM
 
 WORSE_DURATION_RATIO = 1.25  # chosen counts as slower than the best alternative from this ratio
 GAP_BINS = [0, 15, 30, 60, 90, float("inf")]  # |chosen departure - TU departure|, minutes
@@ -35,7 +36,6 @@ CAUSE_ORDER = ["no_alternatives", "anchored", "outside_window", "walks_past_dire
 STOP_CAUSES = ["other_stops", "other_transfer"]
 TRANSFER_BINS = [-0.5, 0.5, 1.5, float("inf")]  # chosen transfers: 0, 1, 2+
 WALK_BINS = [0, 0.5, 1, 1.5, float("inf")]  # chosen walk, km
-DIRECT_WALK_MARGIN_KM = 0.01  # trip_candidates' margin for dropping itineraries by direct walk
 TU_STATION_MODES = {"S_TRAIN", "RAIL", "SUBWAY"}  # TU records their stations (StageMode 32-34)
 STOP_KM_BINS = [0, 0.05, 0.2, 0.5, 1, float("inf")]  # chosen's stop to the alternative's, km
 TABLE_FILE = "coverage_table.csv"

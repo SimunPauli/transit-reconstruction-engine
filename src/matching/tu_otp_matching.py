@@ -8,13 +8,15 @@ from .route_matching_utils import (
 	has_invalid_route_name,
 	resolve_route_short_names,
 )
-from src.tu.tu_utils import tu_trip_legs
+from src.tu.tu_utils import tu_trip_legs, tu_endpoints
 from pt_network_simulation import otp
+from pt_network_simulation.choice_set.generate_alternatives import DIRECT_WALK_MARGIN_KM
 from src.constant import (
 	DIRECT_ACCESS_MODE_MAP,
 	REASON_NO_VALID_MODES,
 	REASON_INVALID_ROUTE_NAME,
 	REASON_DURATION_OUTSIDE_SEARCH_WINDOW,
+	REASON_WALKS_PAST_DIRECT,
 	REASON_NO_BEST_MATCH,
 	REASON_CAR_LEG_NOT_SATISFIED,
 	ROUTE_RELATED_FAILURE_REASONS,
@@ -252,6 +254,22 @@ def _match_once(
 			otp_candidates_df = otp_candidates_df[within]
 		if otp_candidates_df.empty:
 			return _return_not_found(REASON_DURATION_OUTSIDE_SEARCH_WINDOW)
+
+	# As the choice-set search: drop itineraries walking at least as far as the direct walk
+	origin, destination = tu_endpoints(tu_tur_row)
+	direct = otp.client.request_direct_leg(origin, destination, "WALK", tu_tur_row["depart_dt"],
+		otp_url=settings.otp_url, request_timeout=settings.request_timeout)
+	if not direct.empty:
+		direct_km = direct.groupby("iteration_id")["distance_km"].sum().min()
+		walk_km = otp_candidates_df["distance_km"].where(otp_candidates_df["mode"] == "WALK", 0) \
+			.groupby(otp_candidates_df["iteration_id"]).transform("sum")
+		walks_past = walk_km + DIRECT_WALK_MARGIN_KM >= direct_km
+		if walks_past.any():
+			n_dropped = otp_candidates_df.loc[walks_past, "iteration_id"].nunique()
+			print(f"Dropped {n_dropped} itinerary(ies) walking at least the direct walk's {direct_km:.2f} km")
+			otp_candidates_df = otp_candidates_df[~walks_past]
+		if otp_candidates_df.empty:
+			return _return_not_found(REASON_WALKS_PAST_DIRECT)
 
 	#find root sum squared of weighted differences
 	trips = find_best_match_by_rmse(
