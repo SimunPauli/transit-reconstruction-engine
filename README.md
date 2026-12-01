@@ -183,6 +183,7 @@ Create it based on the template below:
       "first": 5,
       "last": 5
     },
+    "round_order": ["exclude_stops", "exclude_routes", "fixed_costs", "random_costs", "only_modes", "exclude_targeted"],
     "paths": {
       "log_file": "choice_set.log",
       "public_choice_set_file": "public_choice_set.csv",
@@ -224,7 +225,7 @@ Top-level sections are shared by both entry points; `reconstruct` is read only b
 | `reconstruct.squared_error_weights` | Weights applied to each component of the RMSE score; street distance per TU leg length bin (see "Selecting the best match — weighted RMSE") |
 | `reconstruct.paths.*` | Output file names, written into the run folder (see "Output" below) |
 | `choice_set.reconstruct_run_dir` | Reconstruction run folder whose matches are the chosen trips; `null` = the newest run for `tu_subset.year` that has a matches file |
-| `choice_set.search_window` … `choice_set.exclude_targeted` | Choice-set generation settings, passed to pt-network-simulation unchanged; see "Configuration" in its README |
+| `choice_set.search_window` … `choice_set.round_order` | Choice-set generation settings, passed to pt-network-simulation unchanged; see "Configuration" in its README |
 | `choice_set.paths.*` | Choice-set output file names, written into the choice-set run folder (see "Output" below) |
 
 ---

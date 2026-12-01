@@ -23,6 +23,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
+from pt_network_simulation.choice_set.generate_alternatives import round_order
 
 import choice_set_coverage as coverage  # first: sets the working directory and sys.path for src
 from src.config_loader import load_config
@@ -41,17 +42,17 @@ LIGHT_BLUE, BLUE = "#9ec5f4", "#2a78d6"
 
 def round_families(settings):
 	"""Per search_round, (family, search_variation prefix), in trip_candidates' round order."""
-	families = [("base query", "base query")]
+	setting_families = {"exclude_stops": [], "exclude_routes": [], "exclude_targeted": []}
 	for step in settings["exclude_stops"]["steps"]:
-		families += [(f"exclude {step['stops_per_round']} stop(s)", "stops:")] * step["rounds"]
+		setting_families["exclude_stops"] += [(f"exclude {step['stops_per_round']} stop(s)", "stops:")] * step["rounds"]
 	for step in settings["exclude_routes"]["steps"]:
-		families += [(f"exclude {step['routes_per_round']} route(s)", "routes:")] * step["rounds"]
-	families += [(f"fixed costs {i}", "fixed costs:") for i, _ in enumerate(settings["fixed_costs"], start=1)]
-	families += [("random costs", "costs:")] * settings["random_costs"]["rounds"]
-	families += [(f"only {'+'.join(modes)}", "only modes:") for modes in settings["only_modes"]]
+		setting_families["exclude_routes"] += [(f"exclude {step['routes_per_round']} route(s)", "routes:")] * step["rounds"]
+	setting_families["fixed_costs"] = [(f"fixed costs {i}", "fixed costs:") for i, _ in enumerate(settings["fixed_costs"], start=1)]
+	setting_families["random_costs"] = [("random costs", "costs:")] * settings["random_costs"]["rounds"]
+	setting_families["only_modes"] = [(f"only {'+'.join(modes)}", "only modes:") for modes in settings["only_modes"]]
 	for chain, rounds in settings["exclude_targeted"].items():
-		families += [(f"targeted {chain}", f"targeted {chain}:")] * rounds
-	return families
+		setting_families["exclude_targeted"] += [(f"targeted {chain}", f"targeted {chain}:")] * rounds
+	return [("base query", "base query")] + [family for setting in round_order(settings) for family in setting_families[setting]]
 
 
 def round_labels(settings):
