@@ -1,7 +1,7 @@
 """
 Choice sets as plots, one large page per trip: on top a timeline of the legs, the chosen itinerary's row
-first, below it one map per shown alternative (leg_geometry over OpenStreetMap tiles fetched from
-TILE_URL), each with the chosen underneath and the same extent. Up to MAX_ALTERNATIVES are shown: the
+first, below it one map per shown alternative (leg_geometry over OpenStreetMap tiles, as
+pt_network_simulation.plot fetches them), each with the chosen underneath and the same extent. Up to MAX_ALTERNATIVES are shown: the
 closest same-routes one (as other_stops_table picks it), the fastest, then by nearest departure
 (choice-set score: departure gap to the chosen plus waiting; alt_id order). On each map, the stops of the
 chosen and the alternative are labelled, those only one of them uses circled red.
@@ -14,25 +14,20 @@ Without a run dir: the newest choice-set run, as choice_set_coverage.py. Uncover
 --all (covered too) or --trips (only these).
 """
 import argparse
-import functools
-import io
 from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
-import requests
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
-from PIL import Image
 
 import choice_set_coverage as coverage  # first: sets the working directory and sys.path for src
 from src.config_loader import load_config
 from pt_network_simulation.otp.client import STREET_MODES
+from pt_network_simulation.plot import (MODE_COLORS, OTHER_MODE_COLOR, HIGHLIGHT_COLOR, add_osm_background,
+	leg_points, map_extent, mercator, plot_timeline)
 from src.constant import (ROUTE_MATCH_EXACT, ROUTE_MATCH_SIBLING, ROUTE_MATCH_LETTER,
 	ROUTE_MATCH_DIGIT, ROUTE_MATCH_IGNORED)
 
@@ -45,65 +40,7 @@ LINE_MATCH = {ROUTE_MATCH_EXACT: "exact line", ROUTE_MATCH_SIBLING: "near line (
 	ROUTE_MATCH_LETTER: "near line (letter)", ROUTE_MATCH_DIGIT: "near line (digit)", ROUTE_MATCH_IGNORED: "wrong line"}
 NO_LINE_MATCH = "line not checked (no bus/S-train leg)"
 PLOTS_FILE = "choice_set_plots.pdf"
-TIMEZONE = "Europe/Copenhagen"
-MODE_COLORS = {"WALK": "#808080", "BICYCLE": "#a6d96a", "BUS": "#f2c94c", "RAIL": "#c0392b",
-	"S_TRAIN": "#f28e2b", "SUBWAY": "#4e79a7", "TRAM": "#76b7b2", "FERRY": "#9c755f"}
-OTHER_MODE_COLOR = "#999999"
 CHOSEN_STYLE = {"color": "magenta", "lw": 8, "alpha": 0.35}  # wide highlighter under the alternative, a colour no mode has
-HIGHLIGHT_COLOR = "#1f4e9c"  # the same-routes alternative's frame and timeline band, for STOP_CAUSES trips
-TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-TILE_HEADERS = {"User-Agent": "trip_choice_pipeline plot_choice_sets"}  # OSM's tile policy requires one
-MAP_PX = 1024  # OSM background's resolution across a map (×0.7–1.4, by zoom level)
-MAX_ZOOM = 18
-TILE_PX = 256
-EARTH_RADIUS_M = 6378137  # Web Mercator's
-HALF_WORLD_M = np.pi * EARTH_RADIUS_M
-
-
-def _clock(ms):
-	"""Epoch ms as matplotlib dates in local time."""
-	local = pd.to_datetime(ms, unit="ms", utc=True).dt.tz_convert(TIMEZONE).dt.tz_localize(None)
-	return mdates.date2num(local.to_numpy())
-
-
-def _mercator(points):
-	"""(lat, lon) points as Web Mercator x and y arrays, m (OSM tiles' projection)."""
-	lat, lon = np.radians(np.array(points)).T
-	return EARTH_RADIUS_M * lon, EARTH_RADIUS_M * np.log(np.tan(np.pi / 4 + lat / 2))
-
-
-@functools.cache
-def _tile(z, x, y):
-	"""One OSM tile as an RGB array, cached for the run."""
-	response = requests.get(TILE_URL.format(z=z, x=x, y=y), headers=TILE_HEADERS, timeout=30)
-	response.raise_for_status()
-	return np.asarray(Image.open(io.BytesIO(response.content)).convert("RGB"))
-
-
-def add_osm_background(ax):
-	"""OSM tiles behind ax's current (Web Mercator) extent; none, with a warning, if they can't be fetched."""
-	(x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
-	# The zoom closest to MAP_PX pixels across the view
-	z = min(MAX_ZOOM, round(np.log2(MAP_PX * 2 * HALF_WORLD_M / (TILE_PX * (x1 - x0)))))
-	size = 2 * HALF_WORLD_M / 2 ** z
-	# Tile columns from the west, rows from the north
-	cols = range(int((x0 + HALF_WORLD_M) // size), int((x1 + HALF_WORLD_M) // size) + 1)
-	rows = range(int((HALF_WORLD_M - y1) // size), int((HALF_WORLD_M - y0) // size) + 1)
-	try:
-		image = np.vstack([np.hstack([_tile(z, col, row) for col in cols]) for row in rows])
-	except requests.RequestException as exc:
-		print(f"No OSM background: {exc}")
-		return
-	# Cropped to the view, lightened and at most 256 colours: the PDF stores it small (indexed), at full resolution
-	west, north, px_m = cols[0] * size - HALF_WORLD_M, HALF_WORLD_M - rows[0] * size, size / TILE_PX
-	c0, c1 = int((x0 - west) / px_m), int(np.ceil((x1 - west) / px_m))
-	r0, r1 = int((north - y1) / px_m), int(np.ceil((north - y0) / px_m))
-	image = Image.fromarray((image[r0:r1, c0:c1] * 0.6 + 255 * 0.4).astype(np.uint8)).quantize(256).convert("RGB")
-	extent = (west + c0 * px_m, west + c1 * px_m, north - r1 * px_m, north - r0 * px_m)
-	ax.imshow(np.asarray(image), extent=extent, interpolation="none", zorder=0)
-	ax.set_xlim(x0, x1)
-	ax.set_ylim(y0, y1)
-	ax.text(0.99, 0.01, "© OpenStreetMap contributors", transform=ax.transAxes, ha="right", va="bottom", fontsize=6)
 
 
 def shown_alternatives(trip, closest, line_match):
@@ -133,17 +70,6 @@ def _legs(trip, alt_id):
 	return trip[trip["alt_id"] == alt_id].sort_values("leg_id").to_dict("records")
 
 
-def map_extent(trip, shown):
-	"""Square Web Mercator extent (x0, x1, y0, y1) around the shown alternatives' legs, 5 % margin; None without geometry."""
-	points = [point for geometry in trip.loc[trip["alt_id"].isin(shown), "leg_geometry"] for point in coverage.leg_points(geometry)]
-	if not points:
-		return None
-	x, y = _mercator(points)
-	half = max(np.ptp(x), np.ptp(y), 500) * 0.55
-	x_mid, y_mid = (x.min() + x.max()) / 2, (y.min() + y.max()) / 2
-	return x_mid - half, x_mid + half, y_mid - half, y_mid + half
-
-
 def plot_map(ax, trip, alt_id, label, extent, highlight):
 	"""
 	Legs of alt_id, coloured by mode, over the chosen's (wide underneath; walk dashed) in Web Mercator over
@@ -153,11 +79,11 @@ def plot_map(ax, trip, alt_id, label, extent, highlight):
 	for shown_id in dict.fromkeys([0, alt_id]):
 		used = stops.setdefault(shown_id, {})
 		for leg in _legs(trip, shown_id):
-			points = coverage.leg_points(leg["leg_geometry"])
+			points = leg_points(leg["leg_geometry"])
 			if not points:
 				continue
-			x, y = _mercator(points)
-			walk = leg["mode"] in STREET_MODES
+			x, y = mercator(points)
+			walk =leg["mode"] in STREET_MODES
 			if shown_id == 0:
 				ax.plot(x, y, **CHOSEN_STYLE, ls=":" if walk else "-", zorder=1)
 			else:
@@ -173,9 +99,9 @@ def plot_map(ax, trip, alt_id, label, extent, highlight):
 			ax.plot(x, y, "o", ms=13, mfc="none", mec="red", mew=1.5, zorder=3)
 		ax.annotate(name, (x, y), xytext=(5, 5), textcoords="offset points", fontsize=7, zorder=4)
 
-	chosen = [point for leg in _legs(trip, 0) for point in coverage.leg_points(leg["leg_geometry"])]
+	chosen = [point for leg in _legs(trip, 0) for point in leg_points(leg["leg_geometry"])]
 	if chosen:
-		x, y = _mercator([chosen[0], chosen[-1]])
+		x, y = mercator([chosen[0], chosen[-1]])
 		ax.plot(x[0], y[0], "^", ms=11, color="green", zorder=4)
 		ax.plot(x[1], y[1], "s", ms=10, color="red", zorder=4)
 	ax.set_aspect("equal")
@@ -189,37 +115,6 @@ def plot_map(ax, trip, alt_id, label, extent, highlight):
 	if highlight:
 		for spine in ax.spines.values():
 			spine.set(color=HIGHLIGHT_COLOR, linewidth=4)
-
-
-def plot_timeline(ax, trip, shown, highlight):
-	"""
-	One row per shown alternative: legs as bars coloured by mode, labelled by km (and route, transit).
-	highlight (an alt_id, or None): its row banded, label bold.
-	"""
-	modes = set()
-	for row, alt_id in enumerate(shown):
-		legs = trip[trip["alt_id"] == alt_id].sort_values("leg_id")
-		for leg, start, end in zip(legs.to_dict("records"), _clock(legs["start_leg"]), _clock(legs["end_leg"])):
-			modes.add(leg["mode"])
-			ax.barh(row, end - start, left=start, height=0.6, color=MODE_COLORS.get(leg["mode"], OTHER_MODE_COLOR),
-				edgecolor="white")
-			route = leg["route_short_name"] if isinstance(leg["route_short_name"], str) else leg["mode"]
-			text = f"{leg['distance_km']:.1f} km" if leg["mode"] in STREET_MODES else f"{route}\n{leg['distance_km']:.1f} km"
-			ax.text((start + end) / 2, row, text, ha="center", va="center", fontsize=8, clip_on=True)
-
-	ax.set_yticks(range(len(shown)), list(shown.values()), fontsize=9)
-	if highlight is not None:
-		row = list(shown).index(highlight)
-		ax.axhspan(row - 0.45, row + 0.45, color=HIGHLIGHT_COLOR, alpha=0.15, zorder=0)
-		ax.get_yticklabels()[row].set(fontweight="bold", color=HIGHLIGHT_COLOR)
-	ax.invert_yaxis()
-	ax.axhline(0.5, color="black", lw=1)  # the chosen's row apart
-	chosen_start = _clock(trip.loc[trip["alt_id"] == 0, "start_leg"]).min()
-	ax.axvline(chosen_start, color="black", lw=0.8, ls=":")
-	ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
-	ax.grid(axis="x", alpha=0.3)
-	ax.legend(handles=[Patch(color=MODE_COLORS.get(mode, OTHER_MODE_COLOR), label=mode) for mode in sorted(modes)],
-		fontsize=9, loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=len(modes))
 
 
 def plot_trip(pdf, tur_id, trip, info, closest):

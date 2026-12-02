@@ -12,7 +12,6 @@ coverage_table.csv, coverage_by_feature.csv and other_stops_table.csv to the cho
 Run from any directory:  .venv/bin/python analyse/choice_set_coverage.py [choice-set run dir] (e.g. /home/simpal/O/TU_Rejseplan/Output/2025/choice_set/20261116_144144)
 Without a run dir: the newest choice-set run of config.json's tu_subset.year.
 """
-import ast
 import os
 import re
 import sys
@@ -26,7 +25,7 @@ sys.path.insert(0, str(PROJECT_DIR))
 os.chdir(PROJECT_DIR)  # src.constant reads config.json from the working directory
 from src.config_loader import load_config
 from pt_network_simulation.otp.client import STREET_MODES
-from pt_network_simulation.otp.parser import decode_polyline
+from pt_network_simulation.plot import leg_points
 from pt_network_simulation.choice_set.generate_alternatives import DIRECT_WALK_MARGIN_KM
 
 WORSE_DURATION_RATIO = 1.25  # chosen counts as slower than the best alternative from this ratio
@@ -84,20 +83,6 @@ def chosen_routes_found(choice_sets):
 		index=transit["TurId"][chosen])
 	share = found.groupby(level=0).mean()
 	return pd.Series(np.select([share == 1, share == 0], ["all", "none"], "some"), index=share.index)
-
-
-def leg_points(geometry):
-	"""
-	leg_geometry as (lat, lon) tuples, [] if missing or unreadable. Runs before leg_geometry became an
-	encoded polyline wrote it as a list of (lat, lon) tuples.
-	"""
-	if not isinstance(geometry, str):
-		return []
-	try:
-		points = ast.literal_eval(geometry) if geometry.startswith("[") else decode_polyline(geometry)
-		return [tuple(point) for point in points]
-	except (IndexError, ValueError, SyntaxError):
-		return []
 
 
 def _end_point(geometry, point):
