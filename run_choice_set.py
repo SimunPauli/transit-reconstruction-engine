@@ -29,7 +29,7 @@ def main():
 def tu_choice_sets(config, tu_tur, tu_deltur, chosen, choice_set_file, access_egress_mode=None,
                    groups=None, trip_columns=None):
 	"""
-	Choice sets for every trip in tu_tur, written to choice_set_file; prints and returns their
+	Choice sets for every trip in tu_tur, written to choice_set_file; returns their
 	choice_set_summary per groups (None if there are none). chosen(tu_tur_row) returns the trip's
 	chosen_legs; queries search around its start (a reconstructed trip's can differ from the TU
 	departure). access_egress_mode, if given, replaces the access/egress mode derived from the TU
@@ -50,7 +50,7 @@ def tu_choice_sets(config, tu_tur, tu_deltur, chosen, choice_set_file, access_eg
 		chosen_legs = chosen(tu_tur_row)
 		trips.append(dict(trip, trip_id=tu_tur_row["TurId"], chosen_legs=chosen_legs,
 			depart_dt=pd.Timestamp(chosen_legs["start_trip"].iloc[0])))
-	choice_sets = generate_choice_sets(trips, config, max_workers)
+	choice_sets = generate_choice_sets(trips, config, max_workers, groups)
 	# Before waiting on the share, so an outage isn't counted
 	run_time = elapsed(start)
 
@@ -64,10 +64,10 @@ def tu_choice_sets(config, tu_tur, tu_deltur, chosen, choice_set_file, access_eg
 			choice_sets.insert(position, name, choice_sets["trip_id"].map(trip_columns[name]))
 	choice_sets.rename(columns={"trip_id": "TurId"}).to_csv(choice_set_file, sep=",", decimal=".", index=False)
 	print(f"Saved {choice_sets['trip_id'].nunique()} choice sets to {choice_set_file}")
-	summary = choice_set_summary(choice_sets, groups)
+	print(f"Run time: {run_time}")
+	# Printed by generate_choice_sets; here for summary_file, its groups being reconstruction outcomes
+	summary = choice_set_summary(choice_sets, groups).rename(columns={"group": "outcome"})
 	summary["run_time"] = run_time
-	print(f"Choice-set summary (alternative_key={config['choice_set']['alternative_key']}):")
-	print(summary.to_string(index=False))
 	return summary
 
 
