@@ -4,15 +4,13 @@ the itinerary of a finished reconstruction run) and car and bike trips (chosen =
 trip queries for pt_network_simulation's generate_choice_sets; writes one choice-set file per group and a summary to the run dir.
 """
 import sys
-import time
 from contextlib import redirect_stdout
 import pandas as pd
 from src.tu import load_TU_data
 from src.config_loader import get_config, start_run
-from src.run_utils import Tee, elapsed, wait_for_output_dir
+from src.run_utils import Tee, wait_for_output_dir
 from src.tu.read_chosen_trips import find_chosen_trips_file, read_chosen_trips
 from src.tu.tu_utils import tu_trip_query
-from pt_network_simulation.choice_set.generate_alternatives import choice_set_summary
 from pt_network_simulation.choice_set.batch import generate_choice_sets
 from src.constant import TRANSIT_STAGE_MODES
 
@@ -35,7 +33,6 @@ def tu_choice_sets(config, tu_tur, tu_deltur, chosen, choice_set_file, access_eg
 	departure). access_egress_mode, if given, replaces the access/egress mode derived from the TU
 	legs. trip_columns (DataFrame indexed by TurId), if given, is written after TurId.
 	"""
-	start = time.perf_counter()
 	max_workers = config["run"]["max_workers"]
 	print(f"Generating choice sets for {len(tu_tur)} trips with {max_workers} worker(s)...")
 	trips = []
@@ -50,9 +47,8 @@ def tu_choice_sets(config, tu_tur, tu_deltur, chosen, choice_set_file, access_eg
 		chosen_legs = chosen(tu_tur_row)
 		trips.append(dict(trip, trip_id=tu_tur_row["TurId"], chosen_legs=chosen_legs,
 			depart_dt=pd.Timestamp(chosen_legs["start_trip"].iloc[0])))
-	choice_sets = generate_choice_sets(trips, config, max_workers, groups)
-	# Before waiting on the share, so an outage isn't counted
-	run_time = elapsed(start)
+	# Its summary's run_time ends before waiting on the share, so an outage isn't counted
+	choice_sets, summary = generate_choice_sets(trips, config, max_workers, groups)
 
 	# Before writing: the output dir is on a network share
 	wait_for_output_dir(config["paths"]["output_dir"])
@@ -64,11 +60,8 @@ def tu_choice_sets(config, tu_tur, tu_deltur, chosen, choice_set_file, access_eg
 			choice_sets.insert(position, name, choice_sets["trip_id"].map(trip_columns[name]))
 	choice_sets.rename(columns={"trip_id": "TurId"}).to_csv(choice_set_file, sep=",", decimal=".", index=False)
 	print(f"Saved {choice_sets['trip_id'].nunique()} choice sets to {choice_set_file}")
-	print(f"Run time: {run_time}")
-	# Printed by generate_choice_sets; here for summary_file, its groups being reconstruction outcomes
-	summary = choice_set_summary(choice_sets, groups).rename(columns={"group": "outcome"})
-	summary["run_time"] = run_time
-	return summary
+	# For summary_file; its groups are reconstruction outcomes
+	return summary.rename(columns={"group": "outcome"})
 
 
 def only_walk_and(tu_deltur, turid, stage_modes):

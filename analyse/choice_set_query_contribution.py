@@ -17,6 +17,7 @@ Run from any directory:  .venv/bin/python analyse/choice_set_query_contribution.
 Without a run dir: the newest choice-set run, as choice_set_coverage.py.
 """
 import argparse
+from collections import defaultdict
 from pathlib import Path
 
 import matplotlib
@@ -43,17 +44,17 @@ LIGHT_BLUE, BLUE = "#9ec5f4", "#2a78d6"
 def round_families(settings):
 	"""Per search_round, (family, search_variation prefix), in trip_candidates' round order."""
 	# An empty setting ([] or {}) is disabled, as in trip_candidates
-	setting_families = {"exclude_stops": [], "exclude_routes": [], "exclude_targeted": []}
+	setting_families = defaultdict(list)  # (setting, pass) -> families
 	for step in (settings["exclude_stops"] or {"steps": []})["steps"]:
-		setting_families["exclude_stops"] += [(f"exclude {step['stops_per_round']} stop(s)", "stops:")] * step["rounds"]
+		setting_families["exclude_stops", step.get("pass", 1)] += [(f"exclude {step['stops_per_round']} stop(s)", "stops:")] * step["rounds"]
 	for step in (settings["exclude_routes"] or {"steps": []})["steps"]:
-		setting_families["exclude_routes"] += [(f"exclude {step['routes_per_round']} route(s)", "routes:")] * step["rounds"]
-	setting_families["fixed_costs"] = [(f"fixed costs {i}", "fixed costs:") for i, _ in enumerate(settings["fixed_costs"], start=1)]
-	setting_families["random_costs"] = [("random costs", "costs:")] * (settings["random_costs"] or {"rounds": 0})["rounds"]
-	setting_families["only_modes"] = [(f"only {'+'.join(modes)}", "only modes:") for modes in settings["only_modes"]]
+		setting_families["exclude_routes", step.get("pass", 1)] += [(f"exclude {step['routes_per_round']} route(s)", "routes:")] * step["rounds"]
+	setting_families["fixed_costs", 1] = [(f"fixed costs {i}", "fixed costs:") for i, _ in enumerate(settings["fixed_costs"], start=1)]
+	setting_families["random_costs", 1] = [("random costs", "costs:")] * (settings["random_costs"] or {"rounds": 0})["rounds"]
+	setting_families["only_modes", 1] = [(f"only {'+'.join(modes)}", "only modes:") for modes in settings["only_modes"]]
 	for chain, rounds in (settings["exclude_targeted"] or {}).items():
-		setting_families["exclude_targeted"] += [(f"targeted {chain}", f"targeted {chain}:")] * rounds
-	return [("base query", "base query")] + [family for setting in round_order(settings) for family in setting_families[setting]]
+		setting_families["exclude_targeted", 1] += [(f"targeted {chain}", f"targeted {chain}:")] * rounds
+	return [("base query", "base query")] + [family for setting_pass in round_order(settings) for family in setting_families[setting_pass]]
 
 
 def round_labels(settings):
